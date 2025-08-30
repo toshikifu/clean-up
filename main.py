@@ -1,19 +1,38 @@
+import asyncio
+import tomllib
+from langchain_mcp_adapters.client import MultiServerMCPClient
+from langgraph.prebuilt import create_react_agent
 from src.model import get_model
 
-def main():
-    model = get_model() 
+async def main():
+    client = MultiServerMCPClient(
+        {
+            "filesystem": {
+                "command": "npx",
+                "args": [
+                    "-y", 
+                    "@modelcontextprotocol/server-filesystem", 
+                    "path"
+                  ],
+                "transport": "stdio",
+            }
+        }
+    )
 
-    from langchain_core.messages import HumanMessage, SystemMessage
+    tools = await client.get_tools()
 
-    user_input = input("User: ")
+    model = get_model()
 
-    messages = [
-        SystemMessage(content="You are a helpful assistant."),
-        HumanMessage(content=user_input),
-    ]
+    with open("prompts.toml", "rb") as f:
+        prompts = tomllib.load(f)
+    
+    prompt = prompts["download_folder_organizer"]["content"]
 
-    print(model.invoke(messages).content)
+    agent = create_react_agent(model, tools, prompt=prompt)
 
+    res = await agent.ainvoke({
+        "messages": [{"role": "user", "content": "ダウンロードディレクトリにあるファイルを教えて．削除対象・移動対象のファイルがあれば実行して．削除するか悩んでる奴は削除でokです"}]
+    })
+    print(res["messages"][-1].content)
 
-if __name__ == "__main__":
-    main()
+asyncio.run(main())
